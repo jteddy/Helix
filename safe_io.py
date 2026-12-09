@@ -32,4 +32,10 @@ def install():
     for name in ("stdout", "stderr"):
         stream = getattr(sys, name)
         if stream is not None and not isinstance(stream, _SafeStream):
+            # Under systemd stdout is a socket, so Python block-buffers it: log lines
+            # (watchdog, reconnects, access log) sat unseen until 8 KB filled or exit.
+            try:
+                stream.reconfigure(line_buffering=True)
+            except Exception:
+                pass
             setattr(sys, name, _SafeStream(stream))

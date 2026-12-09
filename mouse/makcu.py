@@ -146,10 +146,7 @@ class makcu_controller:
                 f"[MAKCU] command_lock timeout after {timeout}s "
                 "— device likely hung, marking disconnected"
             )
-            with makcu_controller.connection_lock:
-                makcu_controller.is_connected_flag = False
-                makcu_controller.controller = None
-            makcu_controller._clear_button_states()
+            makcu_controller._mark_disconnected()
         return acquired
 
     # ── Watchdog ──────────────────────────────────────────────────────────────
@@ -217,10 +214,7 @@ class makcu_controller:
                 ctrl.enable_button_monitoring(True)
             except Exception as e:
                 print(f"[MAKCU] Watchdog ping failed: {e}")
-                with makcu_controller.connection_lock:
-                    makcu_controller.is_connected_flag = False
-                    makcu_controller.controller = None
-                makcu_controller._clear_button_states()
+                makcu_controller._mark_disconnected(ctrl)
             finally:
                 makcu_controller.command_lock.release()
 
@@ -265,10 +259,7 @@ class makcu_controller:
 
         except Exception as e:
             print(f"[MAKCU] Connection error: {e}")
-            with makcu_controller.connection_lock:
-                makcu_controller.is_connected_flag = False
-                makcu_controller.controller = None
-            makcu_controller._clear_button_states()
+            makcu_controller._mark_disconnected()
             return None
 
     @staticmethod
@@ -400,10 +391,7 @@ class makcu_controller:
             return True
         except Exception as e:
             print(f"[MAKCU] Move error: {e}")
-            with makcu_controller.connection_lock:
-                makcu_controller.is_connected_flag = False
-                makcu_controller.controller = None
-            makcu_controller._clear_button_states()
+            makcu_controller._mark_disconnected(mck)
             return False
         finally:
             makcu_controller.command_lock.release()
@@ -453,10 +441,7 @@ class makcu_controller:
                         mck.move(mx, my)
                     except Exception as e:
                         print(f"[MAKCU] Smooth move error: {e}")
-                        with makcu_controller.connection_lock:
-                            makcu_controller.is_connected_flag = False
-                            makcu_controller.controller = None
-                        makcu_controller._clear_button_states()
+                        makcu_controller._mark_disconnected(mck)
                         return False
                     finally:
                         makcu_controller.command_lock.release()
@@ -472,10 +457,7 @@ class makcu_controller:
 
         except Exception as e:
             print(f"[MAKCU] Smooth move unexpected error: {e}")
-            with makcu_controller.connection_lock:
-                makcu_controller.is_connected_flag = False
-                makcu_controller.controller = None
-            makcu_controller._clear_button_states()
+            makcu_controller._mark_disconnected(mck)
             return False
         finally:
             makcu_controller._spray_active.clear()
@@ -745,11 +727,45 @@ class makcu_controller:
             makcu_controller.device_info.update(kw)
 
     @staticmethod
-    def _mark_disconnected():
+    def _mark_disconnected(ctrl=None):
+        """Drop the connection (ctrl, or the current one if None) and close the dropped
+        controller in the background. Only clears the current controller if it is still
+        the one that failed, so a reconnect that already happened is not thrown away."""
         with makcu_controller.connection_lock:
-            makcu_controller.is_connected_flag = False
-            makcu_controller.controller = None
+            cur = makcu_controller.controller
+            if ctrl is None:
+                ctrl = cur
+            if cur is ctrl:
+                makcu_controller.is_connected_flag = False
+                makcu_controller.controller = None
         makcu_controller._clear_button_states()
+        makcu_controller._close(ctrl, wait=0)
+
+    @staticmethod
+    def _close(ctrl, wait=3.0):
+        """Run the library's disconnect (stop its listener thread, close the port) on a
+        plain thread. The library's @maybe_async makes the call a no-op coroutine on a
+        thread with a running asyncio loop, and a dropped USB device can block it, so it
+        never runs on the caller's thread. Without this every reconnect left the old
+        port open and its listener running. Returns "closed", "error: …", "timeout" or
+        "pending" (wait=0)."""
+        if ctrl is None:
+            return "closed"
+        result = []
+
+        def _run():
+            try:
+                ctrl.disconnect()
+                result.append("closed")
+            except Exception as e:
+                result.append(f"error: {e}")
+
+        t = threading.Thread(target=_run, name="makcu-close", daemon=True)
+        t.start()
+        if wait <= 0:
+            return "pending"
+        t.join(wait)
+        return result[0] if result else "timeout"
 
     @staticmethod
     def query(cmd, pattern, timeout=0.3, retries=3):
@@ -897,11 +913,8 @@ class makcu_controller:
 
     @staticmethod
     def disconnect(timeout=3.0):
-        # The library's @maybe_async makes disconnect() return an un-awaited coroutine
-        # (and do nothing) when called from a thread with a running asyncio loop, which
-        # is where the lifespan shutdown runs. A plain thread has no loop, so the call
-        # really executes there: listener stopped, port closed. Bounded so a hung USB
-        # device cannot stall shutdown.
+        # Runs at shutdown, on the asyncio loop thread: see _close for why the library
+        # call goes to its own thread. Bounded so a hung USB device cannot stall it.
         with makcu_controller.connection_lock:
             ctrl = makcu_controller.controller
             makcu_controller.controller = None
@@ -909,23 +922,13 @@ class makcu_controller:
         makcu_controller._clear_button_states()
         if ctrl is None:
             return
-        err = []
-
-        def _run():
-            try:
-                ctrl.disconnect()
-            except Exception as e:
-                err.append(e)
-
-        t = threading.Thread(target=_run, name="makcu-disconnect", daemon=True)
-        t.start()
-        t.join(timeout)
-        if t.is_alive():
-            print(f"[MAKCU] Disconnect did not finish within {timeout:.0f}s")
-        elif err:
-            print(f"[MAKCU] Disconnect error: {err[0]}")
-        else:
+        r = makcu_controller._close(ctrl, wait=timeout)
+        if r == "closed":
             print("[MAKCU] Disconnected")
+        elif r == "timeout":
+            print(f"[MAKCU] Disconnect did not finish within {timeout:.0f}s")
+        else:
+            print(f"[MAKCU] Disconnect {r}")
 
 
 # Every keyboard command goes through this one queue (see mouse/keyboard.py). The lambda
