@@ -249,7 +249,7 @@ class makcu_controller:
                 makcu_controller.is_connected_flag = True
 
             makcu_controller._native_click = False
-            makcu_controller._set_info(firmware=None, baud="checking…", baud_ok=None)
+            makcu_controller._set_info(firmware=None, api_version=None, baud="checking…", baud_ok=None)
             threading.Thread(
                 target=makcu_controller.verify_link, args=(controller,),
                 daemon=True, name="makcu-verify",
@@ -859,6 +859,12 @@ class makcu_controller:
             makcu_controller.query("km.baud()", r"^[>\s]*(?:km\.baud\()?(\d{4,8})\)?\s*$", retries=2)
             if ver else None
         )
+        # km.api_version() exists from V4.105 (replies 1) and replies 2 from V4.131. The
+        # exact build is only available over binary MAK_API, which Helix does not send.
+        api = (
+            makcu_controller.query("km.api_version()", r"^[>\s]*(?:km\.api_version\()?(\d{1,3})\)?\s*$", retries=2)
+            if baud else None
+        )
 
         if makcu_controller.controller is not controller:
             return  # reconnected or dropped while probing
@@ -869,20 +875,30 @@ class makcu_controller:
         if baud is not None:
             rate = int(baud.group(1))
             ok = rate == TARGET_BAUD
+            api_v = int(api.group(1)) if api else None
+            if api_v is None:
+                fw = "V4.073 – V4.104, no API version"
+            elif api_v >= 2:
+                fw = f"V4.131 or newer, API {api_v}"
+            else:
+                fw = f"V4.105 – V4.130, API {api_v}"
             info = {
-                "firmware": f"{reply} (V4.073 or newer)",
+                "firmware": f"{reply} ({fw})",
+                "api_version": api_v,
                 "baud": f"{rate:,} (confirmed by device)" if ok else f"{rate:,} — expected {TARGET_BAUD:,}",
                 "baud_ok": ok,
             }
         elif ver is not None:
             info = {
                 "firmware": f"{reply} (V3.x or V4 older than V4.073)",
+                "api_version": None,
                 "baud": f"{TARGET_BAUD:,} (device replies at this rate; firmware can't report baud)",
                 "baud_ok": True,
             }
         else:
             info = {
                 "firmware": None,
+                "api_version": None,
                 "baud": "No reply to km.version() — baud could not be confirmed",
                 "baud_ok": None,
             }
@@ -905,7 +921,7 @@ class makcu_controller:
     @staticmethod
     def device_summary():
         if not makcu_controller.is_connected():
-            return {"connected": False, "firmware": None, "baud": None, "baud_ok": None}
+            return {"connected": False, "firmware": None, "api_version": None, "baud": None, "baud_ok": None}
         with makcu_controller._info_lock:
             return {"connected": True, **makcu_controller.device_info}
 

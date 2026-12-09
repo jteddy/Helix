@@ -466,7 +466,7 @@ helix/
 |--------|----------|-------------|
 | GET | `/api/state` | Full state snapshot (recoil, flashlight, settings, scripts, games, `makcu_connected`) |
 | GET | `/api/health` | Server + MAKCU health check |
-| GET | `/api/device` | `{connected, firmware, baud, baud_ok}` — display strings from the post-connect link check; `baud_ok` is `true` (device answered at 4,000,000), `false` (device reported another rate) or `null` (not confirmed) |
+| GET | `/api/device` | `{connected, firmware, api_version, baud, baud_ok}` — display strings from the post-connect link check; `api_version` is the firmware's `km.api_version()` (1 = V4.105–V4.130, 2 = V4.131+; `null` if not reported), and `firmware` names the build range it implies; `baud_ok` is `true` (device answered at 4,000,000), `false` (device reported another rate) or `null` (not confirmed) |
 | GET | `/api/server` | `{restart_supported, mode, started_at, pid}` — `mode` is `systemd` (supervisor relaunches), `exec` (re-executes itself) or `null` (restart unavailable) |
 | POST | `/api/server/restart` | Save settings, then exit and relaunch. Returns `{ok, mode}` just before the server goes down. 403 if the request has a cross-site `Origin`, 501 if restart is unavailable |
 | WS | `/ws` | Live status stream (state checked every 200 ms, pushed when it changes) |
