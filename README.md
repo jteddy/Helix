@@ -380,6 +380,16 @@ Plain `.txt` scripts are still supported for loading — one vector per line, `x
 
 If a `.json` and a `.txt` share a name, the `.json` is used. Saving a script always writes `.json` (comment lines are not carried over), and deleting a script removes both formats. `.txt` files are treated as recorded at sensitivity 1.0.
 
+### Rob-Run profiles (from a G HUB Lua script)
+
+`saved_scripts/Rob-Run/` holds 46 profiles converted from a Logitech G HUB Lua recoil script by `tools/ghub_rob_run/convert.py`, which ports the script's recoil model and writes one row per shot. They are computed for in-game sensitivity 0.45, so use a scalar of 1.0 (or 0.45 ÷ your sensitivity), and turn on Require aim, as the script did. To regenerate for another sensitivity:
+
+```
+python tools/ghub_rob_run/convert.py saved_scripts/Rob-Run --sens 0.6
+```
+
+It overwrites the files in that folder. Semi-auto profiles include extra rows for the game's between-shot recovery, which only play while left-click stays held.
+
 ---
 
 ## Stream Deck
@@ -434,6 +444,7 @@ helix/
 ├── launcher.py                   ← PyQt6 desktop launcher (optional, desktop Linux only)
 ├── install-launcher.sh           ← Installs launcher to app menu + desktop shortcut
 ├── icons/helix.svg               ← App icon (used by launcher + .desktop file)
+├── tools/ghub_rob_run/           ← Converter: Rob-Run G HUB Lua script → saved_scripts/Rob-Run
 ├── saved_scripts/                ← Recoil scripts (.json, legacy .txt)
 │   └── <game>/
 │       └── <weapon>.json
