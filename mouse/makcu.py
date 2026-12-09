@@ -896,17 +896,36 @@ class makcu_controller:
     # ── Disconnect ────────────────────────────────────────────────────────────
 
     @staticmethod
-    def disconnect():
+    def disconnect(timeout=3.0):
+        # The library's @maybe_async makes disconnect() return an un-awaited coroutine
+        # (and do nothing) when called from a thread with a running asyncio loop, which
+        # is where the lifespan shutdown runs. A plain thread has no loop, so the call
+        # really executes there: listener stopped, port closed. Bounded so a hung USB
+        # device cannot stall shutdown.
         with makcu_controller.connection_lock:
-            if makcu_controller.controller:
-                try:
-                    makcu_controller.controller.disconnect()
-                except Exception:
-                    pass
-                makcu_controller.controller = None
-                makcu_controller.is_connected_flag = False
+            ctrl = makcu_controller.controller
+            makcu_controller.controller = None
+            makcu_controller.is_connected_flag = False
         makcu_controller._clear_button_states()
-        print("[MAKCU] Disconnected")
+        if ctrl is None:
+            return
+        err = []
+
+        def _run():
+            try:
+                ctrl.disconnect()
+            except Exception as e:
+                err.append(e)
+
+        t = threading.Thread(target=_run, name="makcu-disconnect", daemon=True)
+        t.start()
+        t.join(timeout)
+        if t.is_alive():
+            print(f"[MAKCU] Disconnect did not finish within {timeout:.0f}s")
+        elif err:
+            print(f"[MAKCU] Disconnect error: {err[0]}")
+        else:
+            print("[MAKCU] Disconnected")
 
 
 # Every keyboard command goes through this one queue (see mouse/keyboard.py). The lambda
