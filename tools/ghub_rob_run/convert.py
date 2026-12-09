@@ -1,12 +1,15 @@
 """Convert the Rob-Run G HUB Lua recoil script into Helix profiles.
 
 Usage (from the repo root):
-    python tools/ghub_rob_run/convert.py saved_scripts/Rob-Run [--sens 0.45]
+    python tools/ghub_rob_run/convert.py saved_scripts/Rob-Run [--sens 0.37]
 
 Writes one <weapon>.json per preset in presets.py into the given folder,
 overwriting files of the same name. The folder name becomes the "game" field.
---sens is the in-game sensitivity the counts are computed for (the Lua's
-NORMAL/AIM_SENSITIVITY); with the default, Helix's scalar should be 1.0.
+--sens is the in-game sensitivity the counts are computed for. Keep the
+default (0.37, the game's default) and let Helix scale: pick the "Rob-Run"
+game preset in Settings and enter your sensitivity, and Helix multiplies every
+row by 0.37 / yours, the same 1/sensitivity relation the Lua uses.
+The Lua's offsets are camera angles, so no other sensitivity is baked in.
 
 Port of the Lua's recoil model (stepModel + runPlayback) to Helix rows.
 
@@ -22,7 +25,8 @@ from presets import PRESETS, EXPECTED_OFFSETS, A as ATTACK
 
 POINTER_SCALE = 0.0017999999690800905
 EPS = 1.401298464324817e-45
-SENS = 0.45
+SENS = 0.37   # Rob-Run default in-game sensitivity (the "Rob-Run" game preset base)
+PLACES = 3    # rows keep fractions; Helix carries the remainder between steps
 STEP = 5
 
 
@@ -101,7 +105,7 @@ def simulate(p):
             cuts.append((tick, "decay"))
         wx += dx * upr
         wy += dy * upr
-        cum[tick] = (rnd(wx), rnd(wy))
+        cum[tick] = (round(wx, PLACES), round(wy, PLACES))
         if s["shots"] == count and not s["attacking"]:
             return cum, cuts, tick
         tick += STEP
@@ -130,7 +134,7 @@ def to_rows(p):
         delay = b - a
         if i == len(bounds) - 2:
             delay = p["cooldown"]
-        rows.append([cur[0] - prev[0], cur[1] - prev[1], delay])
+        rows.append([round(cur[0] - prev[0], PLACES), round(cur[1] - prev[1], PLACES), delay])
         prev = cur
     return rows, cum[end]
 
@@ -144,7 +148,7 @@ def main(out_dir):
                  decay_speed=ds, offsets=offs)
         rows, total = to_rows(p)
         sx = sum(r[0] for r in rows); sy = sum(r[1] for r in rows)
-        assert (sx, sy) == total, (lid, sx, sy, total)
+        assert abs(sx - total[0]) < 1e-6 and abs(sy - total[1]) < 1e-6, (lid, sx, sy, total)
         payload = {"version": 1, "game": os.path.basename(out_dir),
                    "author": f"G HUB Lua {lid}", "sensitivity": SENS,
                    "steps": [[float(x), float(y), float(d)] for x, y, d in rows]}
@@ -160,7 +164,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="G HUB Lua (Rob-Run) -> Helix profiles")
     ap.add_argument("out_dir", help="output folder, e.g. saved_scripts/Rob-Run")
     ap.add_argument("--sens", type=float, default=SENS,
-                    help="in-game sensitivity to compute counts for (default 0.45)")
+                    help="in-game sensitivity to compute counts for (default 0.37)")
     a = ap.parse_args()
     if a.sens <= 0:
         ap.error("--sens must be > 0")

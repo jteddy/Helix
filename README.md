@@ -382,13 +382,15 @@ If a `.json` and a `.txt` share a name, the `.json` is used. Saving a script alw
 
 ### Rob-Run profiles (from a G HUB Lua script)
 
-`saved_scripts/Rob-Run/` holds 46 profiles converted from a Logitech G HUB Lua recoil script by `tools/ghub_rob_run/convert.py`, which ports the script's recoil model and writes one row per shot. They are computed for in-game sensitivity 0.45, so use a scalar of 1.0 (or 0.45 ÷ your sensitivity), and turn on Require aim, as the script did. To regenerate for another sensitivity:
+`saved_scripts/Rob-Run/` holds 46 profiles converted from a Logitech G HUB Lua recoil script by `tools/ghub_rob_run/convert.py`, which ports the script's recoil model and writes one row per shot. The script stores recoil as camera angles, so the only sensitivity involved is the one the counts are computed for: the game's default, 0.37. In Settings pick the **Rob-Run** game preset and enter your in-game sensitivity; Helix scales every row by 0.37 ÷ yours (0.55 → 0.673). Turn on Require aim, as the script did.
+
+Rows keep fractions of a count, and the recoil loop carries the leftover fraction from one step to the next, so a scaled spray ends where it should. To regenerate (it overwrites the files in that folder):
 
 ```
-python tools/ghub_rob_run/convert.py saved_scripts/Rob-Run --sens 0.6
+python tools/ghub_rob_run/convert.py saved_scripts/Rob-Run
 ```
 
-It overwrites the files in that folder. Semi-auto profiles include extra rows for the game's between-shot recovery, which only play while left-click stays held.
+Semi-auto profiles include extra rows for the game's between-shot recovery, which only play while left-click stays held.
 
 ---
 

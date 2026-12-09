@@ -983,7 +983,7 @@ async function loadState(){
     hbApply(d.hold_breath||{});
     num('fl-ht',fl.hold_threshold_ms??50);num('fl-cd',fl.cooldown_ms??500);
     num('fl-pfmin',fl.pre_fire_min_ms??15);num('fl-pfmax',fl.pre_fire_max_ms??15);
-    const games=['Manual','Arena Breakout Infinite','CS2','Gray Zone Warfare','Hunt: Showdown','Marathon','Marvel Rivals','PUBG: Battlegrounds','Valorant'];
+    const games=['Manual','Arena Breakout Infinite','CS2','Gray Zone Warfare','Hunt: Showdown','Marathon','Marvel Rivals','PUBG: Battlegrounds','Rob-Run','Valorant'];
     $('st-game').innerHTML=games.map(g=>`<option>${g}</option>`).join('');
     sel('st-game',s.game_scalar||'Manual');num('st-sens',s.game_sensitivity??1);
     applyTheme(s.theme||'Default');
