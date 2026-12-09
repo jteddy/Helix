@@ -31,6 +31,8 @@ class recoil:
         last_cycle_time   = 0.0
         rand_drift_x      = 0.0
         rand_drift_y      = 0.0
+        carry_x           = 0.0
+        carry_y           = 0.0
         burst_start       = 0.0
         shot_deadline     = 0.0
         DEBOUNCE = 0.3
@@ -104,6 +106,8 @@ class recoil:
                     total_y_movement = 0
                     rand_drift_x     = 0.0
                     rand_drift_y     = 0.0
+                    carry_x          = 0.0
+                    carry_y          = 0.0
                     burst_start      = time.monotonic()
                     shot_deadline    = time.perf_counter()
                 lmb_was_pressed = True
@@ -141,6 +145,17 @@ class recoil:
                         actual_y = recoil.jitter(actual_y, strength) + rand_drift_y
                         # Per-shot delay jitter: ±10% of the script delay
                         delay = delay * random.uniform(0.9, 1.1)
+
+                    # Each move is sent as whole counts. Carry the fraction to
+                    # the next step so a scaled pattern (sensitivity scalar,
+                    # X/Y control) lands where it should instead of losing up
+                    # to half a count per step.
+                    want_x   = actual_x + carry_x
+                    want_y   = actual_y + carry_y
+                    actual_x = float(round(want_x))
+                    actual_y = float(round(want_y))
+                    carry_x  = want_x - actual_x
+                    carry_y  = want_y - actual_y
 
                     move_completed = makcu_controller.move_mouse_smoothly(
                         actual_x, actual_y, interrupt_on_lmb_release=True
