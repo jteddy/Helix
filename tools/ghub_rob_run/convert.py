@@ -6,9 +6,10 @@ Usage (from the repo root):
 Writes one <weapon>.json per preset in presets.py into the given folder,
 overwriting files of the same name. The folder name becomes the "game" field.
 --sens is the in-game sensitivity the counts are computed for. Keep the
-default (0.37, the game's default) and let Helix scale: pick the "Rob-Run"
-game preset in Settings and enter your sensitivity, and Helix multiplies every
-row by 0.37 / yours, the same 1/sensitivity relation the Lua uses.
+default (0.37, the game's default): each profile records it as its
+"sensitivity", and Helix scales every row by recorded / your sensitivity
+(entered next to the loaded script), the same 1/sensitivity relation the Lua
+uses. Use your ADS sensitivity: the script only runs while aiming.
 The Lua's offsets are camera angles, so no other sensitivity is baked in.
 
 Port of the Lua's recoil model (stepModel + runPlayback) to Helix rows.
@@ -21,7 +22,9 @@ cut into ~50 ms rows so Helix's 50 ms smoothed move tracks it.
 """
 import json, math, os, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 from presets import PRESETS, EXPECTED_OFFSETS, A as ATTACK
+from state import format_script_json  # Helix's script file layout
 
 POINTER_SCALE = 0.0017999999690800905
 EPS = 1.401298464324817e-45
@@ -149,11 +152,11 @@ def main(out_dir):
         rows, total = to_rows(p)
         sx = sum(r[0] for r in rows); sy = sum(r[1] for r in rows)
         assert abs(sx - total[0]) < 1e-6 and abs(sy - total[1]) < 1e-6, (lid, sx, sy, total)
-        payload = {"version": 1, "game": os.path.basename(out_dir),
+        payload = {"version": 2, "game": os.path.basename(os.path.normpath(out_dir)),
                    "author": f"G HUB Lua {lid}", "sensitivity": SENS,
-                   "steps": [[float(x), float(y), float(d)] for x, y, d in rows]}
+                   "steps": [[x, y, d] for x, y, d in rows]}
         with open(os.path.join(out_dir, f"{name}.json"), "w") as f:
-            json.dump(payload, f, indent=2)
+            f.write(format_script_json(payload))
         summary.append((name, cd, mag, auto, len(rows), total, rows[:3]))
     for s in summary:
         print(f"{s[0]:15} {s[1]:4}ms mag={s[2]:3} auto={str(s[3]):5} rows={s[4]:3} total={s[5]} first={s[6]}")

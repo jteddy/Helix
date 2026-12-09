@@ -1,6 +1,5 @@
 from mouse.makcu import makcu_controller
 from state import AppState
-from menu.games import GAME_BASE_SENSITIVITIES
 import time
 import random
 
@@ -13,12 +12,9 @@ class recoil:
 
     @staticmethod
     def sens_scalar(state: AppState) -> float:
-        scalar_mode = state.get_game_scalar()
-        if scalar_mode in GAME_BASE_SENSITIVITIES:
-            base = GAME_BASE_SENSITIVITIES[scalar_mode]
-            user_sens = state.get_game_sensitivity()
-            return base / user_sens if user_sens > 0 else 1.0
-        return state.get_recoil_scalar()
+        # recorded sensitivity ÷ your sensitivity for the pattern's game
+        # (1.0 when either is not set). See AppState.get_sensitivity_info().
+        return state.get_sensitivity_multiplier()
 
     @staticmethod
     def run_recoil(state: AppState):

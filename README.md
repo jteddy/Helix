@@ -51,7 +51,7 @@ Any browser (phone, tablet, monitor)
     ├── Recoil tab     — enable, mouse-button binds, sliders, scripts
     ├── Flashlight tab — timing controls
     ├── Tools tab      — burst history, RPM calculator, Pattern Recorder, Pattern Visualiser
-    └── Settings tab   — theme, game sensitivity scaling, connection, Stream Deck endpoints
+    └── Settings tab   — theme, default recorded sensitivity per game, connection, Stream Deck endpoints
 ```
 
 ---
@@ -209,11 +209,18 @@ Status is pushed over WebSocket (checked every 200 ms, sent when it changes), wi
 
 **Scaling**
 
-All sliders run 0–100 in the UI; the API takes the underlying value (UI ÷ 20 for Recoil Scalar and Random Strength, ÷ 100 for X/Y Control, ÷ 50 for Return Speed).
+The top three rows scale the loaded script for sensitivity, automatically:
 
 | Setting | What it does |
 |---------|-------------|
-| Recoil Scalar | Global multiplier applied to every vector in the script. 1.0 (slider 20) = unchanged; increase to compensate for lower in-game sensitivity; decrease to dial it back. Ignored while a game preset is selected in Settings (the preset's scalar is used instead). |
+| Recorded at | The in-game sensitivity the loaded script was recorded at. It is stored in the script file, so editing it here saves it into the script. The label says where the value came from: *script*, *game default* (Settings → Default Recorded Sensitivity, for scripts that state none) or *CS2 built-in*. |
+| Your sensitivity | Your current in-game sensitivity for this game, remembered per game folder. Enter the sensitivity that applies while the script runs: the ADS sensitivity if you use Require Aim. |
+| Sensitivity scaling | Recorded ÷ yours, applied to every step (e.g. 0.40 ÷ 0.60 = ×0.67). If either value is missing the script plays unscaled (×1) and a note says what to enter. |
+
+Every move is sent as whole counts and the leftover fraction is carried to the next step, so any multiplier stays accurate over a long spray. The sliders run 0–100 in the UI; the API takes the underlying value (UI ÷ 100 for X/Y Control, ÷ 20 for Random Strength, ÷ 50 for Return Speed).
+
+| Setting | What it does |
+|---------|-------------|
 | X Control | Scales only the horizontal (X) component of each vector — 0 disables all horizontal correction. |
 | Y Control | Scales only the vertical (Y) component — 0 disables all vertical correction. |
 | Random Strength | How large the random offsets can be when Randomisation is enabled. Higher values feel more human; too high and accuracy degrades. |
@@ -221,11 +228,11 @@ All sliders run 0–100 in the UI; the API takes the underlying value (UI ÷ 20 
 
 **CS2 Built-in Patterns**
 
-Shown on the Recoil tab only while **Game** is set to **CS2** in Settings. Selecting a weapon (AK-47, M4A1-S) overrides the loaded script with a built-in pattern; choose *None* to go back to the loaded script.
+Shown on the Recoil tab while a script from the `CS2` folder is loaded (or a built-in weapon is selected). Selecting a weapon (AK-47, M4A1-S) overrides the loaded script with a built-in pattern; choose *None* to go back to the loaded script.
 
 **Scripts**
 
-The scripts panel lets you manage your recoil scripts directly in the browser without needing a file manager or SSH. You can organise scripts into game folders (e.g. `ABI/`, `PubG/`) with **+ Game**, load a script to make it active, edit the raw vector text in the editor (steps are numbered in the gutter), and save or delete scripts — all stored on the web server. The `sens` field stores the in-game sensitivity the script was recorded at; it is saved with the script and shown here, but is not used when scaling (scaling comes from Settings).
+The scripts panel lets you manage your recoil scripts directly in the browser without needing a file manager or SSH. You can organise scripts into game folders (e.g. `ABI/`, `PubG/`) with **+ Game**, load a script to make it active, edit the raw vector text in the editor (steps are numbered in the gutter), and save or delete scripts — all stored on the web server. The `rec. sens` field is the in-game sensitivity the script in the editor was recorded at; it is saved with the script (blank = not set) and drives the scaling above. A new script starts with your current sensitivity for its game.
 
 ---
 
@@ -315,12 +322,9 @@ A canvas preview of the cumulative mouse path the script in the editor produces 
 
 Theme selector (Default, Midnight, Ember, Cearum). The theme is stored on the server, so every connected client uses it.
 
-**Sensitivity Scaling**
+**Default Recorded Sensitivity**
 
-| Setting | What it does |
-|---------|-------------|
-| Game | Select your game from a built-in preset list. This sets a base scalar for that game so scripts written for a reference sensitivity are automatically scaled correctly. Select **Manual** to control the Recoil Scalar yourself. |
-| In-Game Sensitivity | Enter your actual in-game sensitivity. Combined with the game preset, the server calculates the correct scalar: `base / your_sens`. |
+One value per game folder, used for scripts in that folder that don't state the sensitivity they were recorded at, and for the CS2 built-in patterns. Built-in defaults: CS2 1.25, Rob-Run 0.37. Blank means none: such scripts play unscaled until they get a recorded sensitivity. Your own sensitivity is entered next to the loaded script (Recoil → Scaling), not here.
 
 **Connection**
 
@@ -359,32 +363,33 @@ Scripts saved from the web UI or the API are written as `.json`:
   "version": 1,
   "game": "ABI",
   "author": "",
-  "sensitivity": 1.0,
+  "sensitivity": 0.4,
   "steps": [
-    [0.0, 5.0, 85.0],
-    [-1.0, 6.0, 85.0]
+    [0, 5, 85],
+    [-1, 6, 85]
   ]
 }
 ```
 
-Each step is `[x_offset, y_offset, delay_ms]`. `sensitivity` is the in-game sensitivity the script was recorded at (informational — see Scripts above), and `author` is currently always written empty.
+Each step is `[x_offset, y_offset, delay_ms]`, written one per line with whole numbers kept whole. `sensitivity` is the in-game sensitivity the script was recorded at, or `null` if unknown; Helix scales the script by it (see Scaling above). Older files (`"version": 1`) are read the same way, so a `1.0` in them is taken as recorded at 1.0. `author` is currently always written empty.
 
-Plain `.txt` scripts are still supported for loading — one vector per line, `x_offset, y_offset, delay_ms`; lines starting with `#` are comments and are ignored:
+Plain `.txt` scripts are still supported for loading — one vector per line, `x_offset, y_offset, delay_ms`; lines starting with `#` are comments and are ignored, except a `# sensitivity: <number>` line among the opening comments, which sets the recorded sensitivity:
 
 ```
+# sensitivity: 0.40
 # x_offset, y_offset, delay_ms
 0, 5, 85
 -1, 6, 85
 1, 7, 90
 ```
 
-If a `.json` and a `.txt` share a name, the `.json` is used. Saving a script always writes `.json` (comment lines are not carried over), and deleting a script removes both formats. `.txt` files are treated as recorded at sensitivity 1.0.
+If a `.json` and a `.txt` share a name, the `.json` is used. Saving a script always writes `.json` (comment lines are not carried over), and deleting a script removes both formats.
 
 ### Rob-Run profiles (from a G HUB Lua script)
 
-`saved_scripts/Rob-Run/` holds 46 profiles converted from a Logitech G HUB Lua recoil script by `tools/ghub_rob_run/convert.py`, which ports the script's recoil model and writes one row per shot. The script stores recoil as camera angles, so the only sensitivity involved is the one the counts are computed for: the game's default, 0.37. In Settings pick the **Rob-Run** game preset and enter your in-game sensitivity; Helix scales every row by 0.37 ÷ yours (0.55 → 0.673). Turn on Require aim, as the script did.
+`saved_scripts/Rob-Run/` holds 46 profiles converted from a Logitech G HUB Lua recoil script by `tools/ghub_rob_run/convert.py`, which ports the script's recoil model and writes one row per shot, in mouse counts. The script stores recoil as camera angles, so counts depend only on sensitivity; the profiles are computed at the game's default, 0.37, and say so in their `sensitivity` field. Enter your ADS sensitivity as *Your sensitivity* (the script only runs while aiming) and turn on Require Aim; Helix scales by 0.37 ÷ yours. Mouse DPI does not matter: the MAKCU sends counts directly.
 
-Rows keep fractions of a count, and the recoil loop carries the leftover fraction from one step to the next, so a scaled spray ends where it should. To regenerate (it overwrites the files in that folder):
+To regenerate (it overwrites the files in that folder):
 
 ```
 python tools/ghub_rob_run/convert.py saved_scripts/Rob-Run
@@ -435,7 +440,7 @@ helix/
 ├── mouse/makcu.py                ← MAKCU USB HID controller
 ├── mouse/keyboard.py             ← Keyboard command queue (one key command at a time)
 ├── mouse/keys.py                 ← Key names → HID usages (vendor key table)
-├── menu/games.py                 ← Game sensitivity table
+├── menu/games.py                 ← Default recorded sensitivity per game folder
 ├── features/
 │   ├── recoil/recoil.py          ← Recoil loop
 │   ├── flashlight/               ← Flashlight loop
@@ -475,7 +480,7 @@ helix/
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/api/recoil` | Update recoil settings (partial update supported). Fields: `enabled`, `toggle_keybind`, `cycle_keybind`, `require_aim`, `loop_recoil`, `randomisation`, `return_crosshair`, `randomisation_strength`, `recoil_scalar`, `x_control`, `y_control`, `return_speed` |
+| POST | `/api/recoil` | Update recoil settings (partial update supported). Fields: `enabled`, `toggle_keybind`, `cycle_keybind`, `require_aim`, `loop_recoil`, `randomisation`, `return_crosshair`, `randomisation_strength`, `x_control`, `y_control`, `return_speed` (`recoil_scalar` is still accepted but ignored; it is always 1.0) |
 | POST | `/api/recoil/toggle` | Toggle recoil on/off |
 
 Slider-type fields take the underlying value, not the 0–100 UI value (see [Scaling](#recoil-tab)).
@@ -490,12 +495,13 @@ Slider-type fields take the underlying value, not the 0–100 UI value (see [Sca
 | GET | `/api/scripts/content/{game}/{name}` | Get game-scoped script content |
 | POST | `/api/scripts/load/{name}` | Load a flat script |
 | POST | `/api/scripts/load/{game}/{name}` | Load a game-scoped script |
-| POST | `/api/scripts/save` | Save a script as `.json` (`name`, `content`, optional `game`, optional `sensitivity`, default 1.0) |
+| POST | `/api/scripts/save` | Save a script as `.json` (`name`, `content`, optional `game`, optional `sensitivity` = recorded sensitivity, `null`/omitted = not set) |
+| POST | `/api/scripts/sensitivity` | Set or clear the recorded sensitivity stored in a script without touching its steps (`name`, optional `game`, `sensitivity` or `null`). Returns `{ok, sensitivity, scaling}` |
 | POST | `/api/scripts/cycle` | Cycle to the next script within the loaded script's game folder (root folder if it has no game) |
 | DELETE | `/api/scripts/{name}` | Delete a flat script |
 | DELETE | `/api/scripts/{game}/{name}` | Delete a game-scoped script |
 
-Content endpoints return `{"content": "x,y,delay_ms\n...", "sensitivity": 1.0, "game": "", "author": ""}` regardless of whether the file on disk is `.json` or `.txt`.
+Content endpoints return `{"content": "x,y,delay_ms\n...", "sensitivity": 0.4, "game": "", "author": ""}` regardless of whether the file on disk is `.json` or `.txt`. `sensitivity` is `null` when the script states none; a `.txt` file's `# sensitivity:` line is returned here, not in `content`.
 
 ### Patterns
 
@@ -505,7 +511,7 @@ Same storage as scripts (`saved_scripts/<game>/<weapon>.json`). The bundled web 
 |--------|----------|-------------|
 | GET | `/api/patterns` | List all game/weapon groups (games with at least one script) |
 | GET | `/api/patterns/{game}/{weapon}` | Get pattern content (same response as the script content endpoints) |
-| POST | `/api/patterns/{game}/{weapon}` | Save pattern content — body is raw vector text, or JSON `{"content": ..., "sensitivity": ...}` |
+| POST | `/api/patterns/{game}/{weapon}` | Save pattern content — body is raw vector text (a `# sensitivity:` line sets the recorded sensitivity), or JSON `{"content": ..., "sensitivity": ...}` |
 | DELETE | `/api/patterns/{game}/{weapon}` | Delete a pattern |
 
 ### Flashlight
@@ -528,7 +534,9 @@ Same storage as scripts (`saved_scripts/<game>/<weapon>.json`). The bundled web 
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/api/settings` | Update `game_scalar` (game preset name or `Manual`), `game_sensitivity` and `theme` |
+| POST | `/api/settings` | Partial update: `theme`; `game_sensitivities` (your in-game sensitivity) and `recorded_defaults` (default recorded sensitivity), each a `{game folder: value}` object merged into the stored one, where `null` or a value ≤ 0 removes that game. `game_scalar` and `game_sensitivity` are still accepted and stored but no longer used. Returns `{ok, sensitivity}` |
+
+`GET /api/state` returns both tables under `settings`, and adds `sensitivity`: `{game, recorded, recorded_source, current, multiplier}` for the active pattern (`game` is the loaded script's folder, `""` for the root, `null` with nothing loaded; `recorded_source` is `script`, `game default`, `built-in` or `null`; `multiplier` is recorded ÷ current, or 1.0 when either is missing). The `/ws` message carries the same `sensitivity` object. `recoil.recoil_scalar` is always 1.0, and `script_sensitivity` is the script's own value or 1.0 when it has none (for older clients).
 
 ### Pattern Recorder
 
@@ -557,7 +565,7 @@ Same storage as scripts (`saved_scripts/<game>/<weapon>.json`). The bundled web 
 | GET | `/api/cs2/weapons` | List available built-in CS2 weapon patterns |
 | POST | `/api/cs2/weapon` | Select a weapon (`{"weapon": "ak47"}`) or clear (`{"weapon": "none"}`) |
 
-When a CS2 weapon is selected it overrides the loaded script for the recoil loop. Scaling still follows the Settings tab: with **Game** set to CS2 it is `1.25 / your_sens`; with **Manual** it is the Recoil Scalar.
+When a CS2 weapon is selected it overrides the loaded script for the recoil loop. It is scaled by the CS2 default recorded sensitivity (1.25, Settings) ÷ your CS2 sensitivity.
 
 ### Stream Deck
 
@@ -626,7 +634,7 @@ The **Button Monitor** card (Tools tab) shows what Helix receives live: each but
 
 Newer MAKCU firmware reports mouse buttons as binary frames (`de ad 03 00 53 …`), which the `makcu` library misreads: a right-click can appear as a left-click and any button press while you hold left-click makes it flicker, restarting the recoil script from step 1. Helix decodes these frames itself (the Button Monitor and the Pattern Recorder card name the format they see). It also re-enables the stream by itself if the firmware reports an overflow.
 
-Every recoil burst logs how far the script got, for example `[Recoil] BURST: 2400ms, 30/30 steps (LMB released)` (`sudo journalctl -u helix -f` under systemd). If the last step never seems to apply, check that line first, then that **X Control** is not 0 (it zeroes all horizontal movement) and that the Game / Recoil Scalar is not tiny.
+Every recoil burst logs how far the script got, for example `[Recoil] BURST: 2400ms, 30/30 steps (LMB released)` (`sudo journalctl -u helix -f` under systemd). If the last step never seems to apply, check that line first, then that **X Control** is not 0 (it zeroes all horizontal movement) and that the sensitivity scaling (Recoil → Scaling) is not tiny.
 
 ### Button frames arrive but nothing registers
 

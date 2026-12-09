@@ -242,6 +242,9 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 /* Bottom bar: loaded name + save controls */
 .s-bot{display:flex;align-items:center;gap:5px;padding:4px 9px;background:var(--bg3);border-top:1px solid var(--border);}
 .s-bot-sens-lbl{font-family:var(--fu);font-size:10px;color:var(--text3);white-space:nowrap;flex-shrink:0;}
+.sens-src{font-size:9px;color:var(--text3);margin-left:4px;}
+#sens-mult{font-family:var(--fm);font-size:12px;color:var(--text);}
+#sens-note{padding:2px 0 6px;}
 #s-sens-inp{width:65px;text-align:right;padding-right:8px;flex-shrink:0;}
 
 /* ── MS pair ─────────────────────────────────────────────────────── */
@@ -475,7 +478,10 @@ html[data-theme="cearum"] .vis-mode-btn.adv{color:var(--green);border-color:var(
   <div class="card">
     <div class="ch">Scaling</div>
     <div class="cb" style="padding-top:3px;padding-bottom:3px">
-      <div class="sr"><span class="slbl">Recoil Scalar</span><input type="range" id="r-sc" min="0" max="100" step="1" value="20" oninput="syncFromRange('v-sc',this);pDebounced('sc','/api/recoil',{recoil_scalar:toApi('r-sc',fv(this))})"><input class="sval-inp" type="number" id="v-sc" min="0" max="100" step="1" value="20" onchange="syncFromNum('r-sc',this,0,100);pDebounced('sc','/api/recoil',{recoil_scalar:toApi('r-sc',fv(this))})"></div>
+      <div class="crow"><span class="lbl">Recorded at<span class="sens-src" id="sens-src"></span></span><div class="ctl"><input type="number" id="sens-rec" min="0.001" step="0.01" placeholder="not set" title="In-game sensitivity the loaded script was recorded at (saved in the script)" onchange="setRecordedSens(this.value)" onwheel="this.blur()"></div></div>
+      <div class="crow"><span class="lbl">Your sensitivity<span class="sens-src" id="sens-game"></span></span><div class="ctl"><input type="number" id="sens-cur" min="0.001" step="0.01" placeholder="not set" title="Your current in-game sensitivity for this game (remembered per game folder)" onchange="setMySens(this.value)" onwheel="this.blur()"></div></div>
+      <div class="crow"><span class="lbl">Sensitivity scaling</span><div class="ctl"><span id="sens-mult">×1.00</span></div></div>
+      <p class="mak-note" id="sens-note"></p>
       <div class="sr"><span class="slbl">X Control</span><input type="range" id="r-xc" min="0" max="100" step="1" value="100" oninput="syncFromRange('v-xc',this);pDebounced('xc','/api/recoil',{x_control:toApi('r-xc',fv(this))})"><input class="sval-inp" type="number" id="v-xc" min="0" max="100" step="1" value="100" onchange="syncFromNum('r-xc',this,0,100);pDebounced('xc','/api/recoil',{x_control:toApi('r-xc',fv(this))})"></div>
       <div class="sr"><span class="slbl">Y Control</span><input type="range" id="r-yc" min="0" max="100" step="1" value="100" oninput="syncFromRange('v-yc',this);pDebounced('yc','/api/recoil',{y_control:toApi('r-yc',fv(this))})"><input class="sval-inp" type="number" id="v-yc" min="0" max="100" step="1" value="100" onchange="syncFromNum('r-yc',this,0,100);pDebounced('yc','/api/recoil',{y_control:toApi('r-yc',fv(this))})"></div>
       <div class="sr"><span class="slbl">Random Strength</span><input type="range" id="r-rs" min="0" max="100" step="1" value="10" oninput="syncFromRange('v-rs',this);pDebounced('rs','/api/recoil',{randomisation_strength:toApi('r-rs',fv(this))})"><input class="sval-inp" type="number" id="v-rs" min="0" max="100" step="1" value="10" onchange="syncFromNum('r-rs',this,0,100);pDebounced('rs','/api/recoil',{randomisation_strength:toApi('r-rs',fv(this))})"></div>
@@ -495,7 +501,7 @@ html[data-theme="cearum"] .vis-mode-btn.adv{color:var(--green);border-color:var(
           </select>
         </div>
       </div>
-      <p class="mak-note">Overrides the loaded script with a built-in CS2 recoil pattern scaled to your in-game sensitivity. Set your game to <strong>CS2</strong> and enter your sensitivity in Settings.</p>
+      <p class="mak-note">Overrides the loaded script with a built-in CS2 recoil pattern, recorded at the CS2 default in Settings (1.25) and scaled to your CS2 sensitivity in Scaling. Shown while a CS2 script is loaded.</p>
     </div>
   </div>
 
@@ -523,8 +529,8 @@ html[data-theme="cearum"] .vis-mode-btn.adv{color:var(--green);border-color:var(
     <!-- Bottom: loaded name + save controls -->
     <div class="s-bot">
       <input type="text" id="s-name-inp" placeholder="script name" style="flex:1;min-width:0">
-      <span class="s-bot-sens-lbl">sens</span>
-      <input type="number" id="s-sens-inp" min="0.01" step="0.01" value="1.00" title="Recording sensitivity" onwheel="this.blur()">
+      <span class="s-bot-sens-lbl">rec. sens</span>
+      <input type="number" id="s-sens-inp" min="0.001" step="0.01" value="" placeholder="—" title="In-game sensitivity this script was recorded at (saved with the script; blank = not set)" onwheel="this.blur()">
       <button class="btn sm pri" onclick="saveScript()">Save</button>
       <button class="btn sm" onclick="newScript()">New</button>
     </div>
@@ -808,16 +814,9 @@ html[data-theme="cearum"] .vis-mode-btn.adv{color:var(--green);border-color:var(
     </div>
 
     <div class="mak-card">
-      <div class="mak-section-head">Sensitivity Scaling</div>
-      <div class="mak-field">
-        <div class="mak-label">Game</div>
-        <select class="mak-input" id="st-game" onchange="p('/api/settings',{game_scalar:this.value});updateCs2CardVisibility(this.value)"><option>Manual</option></select>
-      </div>
-      <div class="mak-field">
-        <div class="mak-label">In-Game Sensitivity</div>
-        <input class="mak-input" type="number" id="st-sens" min="0.01" max="100" step="0.01" value="1.0" onchange="p('/api/settings',{game_sensitivity:fv(this)||1})" onwheel="this.blur()">
-      </div>
-      <p class="mak-note">Manual → uses Recoil Scalar directly. Game selected → scales by <code>base / your_sens</code>.</p>
+      <div class="mak-section-head">Default Recorded Sensitivity</div>
+      <div id="st-recdef"></div>
+      <p class="mak-note">Per game folder. Used for scripts that don't state the sensitivity they were recorded at, and for the CS2 built-in patterns. Blank = none: such scripts play unscaled. Your own sensitivity is set next to the loaded script (Recoil → Scaling).</p>
     </div>
 
     <div class="mak-card">
@@ -871,7 +870,7 @@ html[data-theme="cearum"] .vis-mode-btn.adv{color:var(--green);border-color:var(
 'use strict';
 const $ = id => document.getElementById(id);
 const fv = el => parseFloat(el.value);
-const _SF={'r-sc':20,'r-xc':100,'r-yc':100,'r-rs':20,'r-rspd':50};
+const _SF={'r-xc':100,'r-yc':100,'r-rs':20,'r-rspd':50};
 function toApi(id,v){return v/(_SF[id]||1);}
 function toUi(id,v){return v*(_SF[id]||1);}
 function updateSliderFill(el){const min=parseFloat(el.min)||0,max=parseFloat(el.max)||100;el.style.setProperty('--fill',((parseFloat(el.value)-min)/(max-min))*100+'%');}
@@ -939,7 +938,7 @@ function applyStatus(d){
   if(hs&&!sNewScriptMode&&document.activeElement!==$('s-name-inp')){$('s-name-inp').value=d.loaded_script.split('/').pop();}
   // Sync sliders and controls changed by other clients (e.g. Android app) — skip if user is actively editing
   const ae=document.activeElement;
-  if(d.recoil_scalar!==undefined&&ae!==$('r-sc')&&ae!==$('v-sc'))slid('r-sc','v-sc',toUi('r-sc',d.recoil_scalar));
+  if(d.sensitivity)renderSens(d.sensitivity);
   if(d.x_control!==undefined&&ae!==$('r-xc')&&ae!==$('v-xc'))slid('r-xc','v-xc',toUi('r-xc',d.x_control));
   if(d.y_control!==undefined&&ae!==$('r-yc')&&ae!==$('v-yc'))slid('r-yc','v-yc',toUi('r-yc',d.y_control));
   if(d.randomisation_strength!==undefined&&ae!==$('r-rs')&&ae!==$('v-rs'))slid('r-rs','v-rs',toUi('r-rs',d.randomisation_strength));
@@ -950,7 +949,7 @@ function applyStatus(d){
   if(d.return_crosshair!==undefined){const el=$('r-rch');if(el&&el.checked!==d.return_crosshair)el.checked=d.return_crosshair;}
   if(d.toggle_keybind!==undefined){const el=$('r-tkb');if(el)el.value=d.toggle_keybind;}
   if(d.cycle_keybind!==undefined){const el=$('r-ckb');if(el)el.value=d.cycle_keybind;}
-  if(d.script_sensitivity!==undefined&&document.activeElement!==$('s-sens-inp')){const si=$('s-sens-inp');if(si)si.value=d.script_sensitivity.toFixed(2);}
+  if(d.sensitivity&&d.sensitivity.recorded_source!=='built-in'&&_editorScript&&_editorScript===_activeScript&&!sNewScriptMode&&document.activeElement!==$('s-sens-inp')){const si=$('s-sens-inp');if(si)si.value=d.sensitivity.recorded_source==='script'?fmtSens(d.sensitivity.recorded):'';}
   if(d.theme!==undefined) applyTheme(d.theme);
   // ── CS2 weapon sync ───────────────────────────────────────────────────
   if(d.cs2_weapon!==undefined){
@@ -976,19 +975,18 @@ async function loadState(){
     const r=d.recoil||{},fl=d.flashlight||{},s=d.settings||{};
     chk('r-en',r.enabled);sel('r-tkb',r.toggle_keybind||'NONE');sel('r-ckb',r.cycle_keybind||'NONE');
     chk('r-aim',r.require_aim);chk('r-loop',r.loop_recoil);chk('r-rand',r.randomisation);chk('r-rch',r.return_crosshair);
-    slid('r-sc','v-sc',toUi('r-sc',r.recoil_scalar??1));slid('r-xc','v-xc',toUi('r-xc',r.x_control??1));
+    slid('r-xc','v-xc',toUi('r-xc',r.x_control??1));
     slid('r-yc','v-yc',toUi('r-yc',r.y_control??1));slid('r-rs','v-rs',toUi('r-rs',r.randomisation_strength??0.5));
     slid('r-rspd','v-rspd',toUi('r-rspd',r.return_speed??0.5));
     chk('fl-en',fl.enabled);sel('fl-kb',fl.keybind||'NONE');flKeyShow(fl.key||'NONE');
     hbApply(d.hold_breath||{});
     num('fl-ht',fl.hold_threshold_ms??50);num('fl-cd',fl.cooldown_ms??500);
     num('fl-pfmin',fl.pre_fire_min_ms??15);num('fl-pfmax',fl.pre_fire_max_ms??15);
-    const games=['Manual','Arena Breakout Infinite','CS2','Gray Zone Warfare','Hunt: Showdown','Marathon','Marvel Rivals','PUBG: Battlegrounds','Rob-Run','Valorant'];
-    $('st-game').innerHTML=games.map(g=>`<option>${g}</option>`).join('');
-    sel('st-game',s.game_scalar||'Manual');num('st-sens',s.game_sensitivity??1);
+    _sensCfg={game_sensitivities:s.game_sensitivities||{},recorded_defaults:s.recorded_defaults||{}};
+    renderRecDefaults(d.games||[]);
     applyTheme(s.theme||'Default');
     await loadCs2Weapons(s.cs2_weapon||'none');
-    updateCs2CardVisibility(s.game_scalar||'Manual');
+    renderSens(d.sensitivity||{});
     $('s-srv').textContent=location.host;
     // ── Restore game directory from loaded script ─────────────────────────
     let defaultGame = '';
@@ -1001,7 +999,7 @@ async function loadState(){
     renderScripts([],r.loaded_script||'NONE');
     await refreshScripts(defaultGame);
     if(r.loaded_script&&r.loaded_script!=='NONE') await loadScriptContent(r.loaded_script);
-    applyStatus({makcu_connected:d.makcu_connected,recoil_enabled:r.enabled,flashlight_active:fl.enabled&&r.enabled,loaded_script:r.loaded_script,script_sensitivity:r.script_sensitivity??1.0,
+    applyStatus({makcu_connected:d.makcu_connected,recoil_enabled:r.enabled,flashlight_active:fl.enabled&&r.enabled,loaded_script:r.loaded_script,
       hold_breath_enabled:d.hold_breath?.enabled,hold_breath_active:d.hold_breath&&d.hold_breath.enabled&&r.enabled,hold_breath_ads_mode:d.hold_breath?.ads_mode});
   }catch(e){console.error('loadState:',e);}
 }
@@ -1013,7 +1011,75 @@ function slid(sid,lid,v){const s=$(sid),l=$(lid);if(s){s.value=v;updateSliderFil
 // ── CS2 Built-in Weapons ──────────────────────────────────────────────────────
 function updateCs2CardVisibility(game){
   const card=$('cs2-card');if(!card)return;
-  card.style.display=(game==='CS2')?'':'none';
+  const w=$('cs2-weapon-sel')?.value;
+  card.style.display=(game==='CS2'||(w&&w!=='none'))?'':'none';
+}
+
+// ── Sensitivity scaling ──────────────────────────────────────────────────────
+// recorded (per script, saved in the file) ÷ yours (per game folder) = multiplier.
+let _sens={game:null,recorded:null,recorded_source:null,current:null,multiplier:1};
+let _sensCfg={game_sensitivities:{},recorded_defaults:{}};
+function fmtSens(v){return (v===null||v===undefined||v==='')?'':String(+(+v).toFixed(4));}
+function parseSens(v){const f=parseFloat(v);return isFinite(f)&&f>0?f:null;}
+function mySens(game){const v=_sensCfg.game_sensitivities[game||''];return v===undefined?null:v;}
+function renderSens(info){
+  _sens=Object.assign({game:null,recorded:null,recorded_source:null,current:null,multiplier:1},info||{});
+  const g=_sens.game,has=g!==null&&g!==undefined,ae=document.activeElement;
+  const rec=$('sens-rec'),cur=$('sens-cur');
+  if(rec){rec.disabled=!has;if(ae!==rec)rec.value=fmtSens(_sens.recorded);}
+  if(cur){cur.disabled=!has;if(ae!==cur)cur.value=fmtSens(_sens.current);}
+  const src={'script':'script','game default':'game default','built-in':'CS2 built-in'}[_sens.recorded_source]||'';
+  $('sens-src').textContent=src?`(${src})`:'';
+  $('sens-game').textContent=has?`(${g||'root'})`:'';
+  $('sens-mult').textContent='×'+(+_sens.multiplier).toFixed(2);
+  let note;
+  if(!has)note='Load a script to set sensitivities.';
+  else if(_sens.recorded===null)note='The loaded script has no recorded sensitivity. Enter the in-game sensitivity it was made at; until then it plays unscaled (×1).';
+  else if(_sens.current===null)note=`Enter your in-game sensitivity for ${g||'root'}; until then scripts play unscaled (×1).`;
+  else note=`Recorded ${fmtSens(_sens.recorded)} ÷ yours ${fmtSens(_sens.current)} = ×${(+_sens.multiplier).toFixed(3)}. Use the ADS sensitivity if the script runs while aiming.`;
+  $('sens-note').textContent=note;
+  updateCs2CardVisibility(g);
+}
+async function setMySens(v){
+  const g=_sens.game;if(g===null||g===undefined){notify('Load a script first');return;}
+  const val=parseSens(v);
+  try{
+    const d=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({game_sensitivities:{[g]:val}})});
+    if(val===null)delete _sensCfg.game_sensitivities[g];else _sensCfg.game_sensitivities[g]=val;
+    renderSens(d.sensitivity);notify(val===null?`Cleared your ${g||'root'} sensitivity`:`Your ${g||'root'} sensitivity: ${fmtSens(val)}`);
+  }catch(e){notify('Could not save sensitivity');}
+}
+async function setRecordedSens(v){
+  const g=_sens.game;if(g===null||g===undefined){notify('Load a script first');return;}
+  const val=parseSens(v);
+  try{
+    if(_sens.recorded_source==='built-in'){
+      const d=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({recorded_defaults:{CS2:val}})});
+      if(val===null)delete _sensCfg.recorded_defaults.CS2;else _sensCfg.recorded_defaults.CS2=val;
+      renderSens(d.sensitivity);renderRecDefaults();notify('CS2 default recorded sensitivity updated');return;
+    }
+    const full=_activeScript,i=full.lastIndexOf('/');
+    const game=i>=0?full.slice(0,i):null,name=i>=0?full.slice(i+1):full;
+    const d=await api('/api/scripts/sensitivity',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,game,sensitivity:val})});
+    renderSens(d.scaling);
+    if(_editorScript===full&&!sNewScriptMode){const si=$('s-sens-inp');if(si)si.value=fmtSens(val);}
+    notify(val===null?`Cleared recorded sensitivity of ${name}`:`${name} recorded at ${fmtSens(val)}`);
+  }catch(e){notify('Could not save recorded sensitivity');}
+}
+let _recDefGames=[];
+function renderRecDefaults(games){
+  if(games)_recDefGames=games;
+  const el=$('st-recdef');if(!el)return;
+  const all=[...new Set([..._recDefGames,...Object.keys(_sensCfg.recorded_defaults)])].filter(g=>g!=='').sort((a,b)=>a.localeCompare(b));
+  el.innerHTML=all.map(g=>`<div class="mak-field"><div class="mak-label">${escHtml(g)}</div><input class="mak-input" type="number" min="0.001" step="0.01" placeholder="none" value="${fmtSens(_sensCfg.recorded_defaults[g])}" data-game="${escHtml(g)}" onchange="setRecDefault(this)" onwheel="this.blur()"></div>`).join('')||'<p class="mak-note">No game folders yet.</p>';
+}
+async function setRecDefault(el){
+  const g=el.dataset.game,val=parseSens(el.value);
+  try{
+    const d=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({recorded_defaults:{[g]:val}})});
+    if(val===null)delete _sensCfg.recorded_defaults[g];else _sensCfg.recorded_defaults[g]=val;
+    renderSens(d.sensitivity);notify(val===null?`${g}: no default`:`${g}: default recorded sensitivity ${fmtSens(val)}`);
+  }catch(e){notify('Could not save default');}
 }
 
 async function loadCs2Weapons(selectedKey){
@@ -1108,7 +1174,7 @@ async function loadScriptContent(fullName) {
       $('s-name-inp').value=parts[parts.length-1];
       _editorScript=fullName;updateDraftUi();
       const si=$('s-sens-inp');
-      if(si) si.value=(d.sensitivity??1.0).toFixed(2);
+      if(si) si.value=fmtSens(d.sensitivity);
     }
   }catch(e){}
 }
@@ -1133,7 +1199,7 @@ async function delScript(name, game) {
   await fetch(url,{method:'DELETE'});
   const fullName=game?`${game}/${name}`:name;
   const currentName=$('s-name-inp').value.trim();
-  if(currentName===name||currentName===fullName){$('vec-ta').value='';$('s-name-inp').value='';const si=$('s-sens-inp');if(si)si.value='1.00';updateGutter();if(window.visRefresh)window.visRefresh();_editorScript=null;updateDraftUi();}
+  if(currentName===name||currentName===fullName){$('vec-ta').value='';$('s-name-inp').value='';const si=$('s-sens-inp');if(si)si.value='';updateGutter();if(window.visRefresh)window.visRefresh();_editorScript=null;updateDraftUi();}
   await refreshScripts(sCurrentGame);
   notify(`Deleted: ${name}`);
 }
@@ -1142,7 +1208,7 @@ async function saveScript() {
   sNewScriptMode = false;
   const name=($('s-name-inp').value||'').trim();
   const content=$('vec-ta').value.trim();
-  const sensitivity=parseFloat($('s-sens-inp')?.value)||1.0;
+  const sensitivity=parseSens($('s-sens-inp')?.value);
   if(!name){notify('Enter a script name');return;}
   await api('/api/scripts/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,content,game:sCurrentGame||null,sensitivity})});
   const url=sCurrentGame?`/api/scripts/load/${encodeURIComponent(sCurrentGame)}/${encodeURIComponent(name)}`:`/api/scripts/load/${encodeURIComponent(name)}`;
@@ -1165,7 +1231,7 @@ function updateDraftUi(){
     :'live recoil path preview & editor';
 }
 
-function newScript(){sNewScriptMode=true;_editorScript=null;updateDraftUi();$('vec-ta').value='';$('s-name-inp').value='';const si=$('s-sens-inp');if(si)si.value=(parseFloat($('st-sens')?.value)||1.0).toFixed(2);updateGutter();if(window.visRefresh)window.visRefresh();setTimeout(()=>$('s-name-inp').focus(),50);}
+function newScript(){sNewScriptMode=true;_editorScript=null;updateDraftUi();$('vec-ta').value='';$('s-name-inp').value='';const si=$('s-sens-inp');if(si)si.value=fmtSens(mySens(sCurrentGame));updateGutter();if(window.visRefresh)window.visRefresh();setTimeout(()=>$('s-name-inp').focus(),50);}
 
 function updateGutter(){
   const ta=$('vec-ta'),gut=$('vec-gut');if(!ta||!gut)return;
@@ -1979,7 +2045,7 @@ async function recSave(){
     const ex=await api(game?`/api/scripts?game=${encodeURIComponent(game)}`:'/api/scripts');
     if((ex.scripts||[]).includes(name)&&!confirm(`Replace the existing script "${full}"?`))return;
     await api('/api/scripts/save',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({name,content:recStepsText(s),game:game||null,sensitivity:parseFloat($('st-sens')?.value)||1.0})});
+      body:JSON.stringify({name,content:recStepsText(s),game:game||null,sensitivity:mySens(game)})});
     await api(game?`/api/scripts/load/${encodeURIComponent(game)}/${encodeURIComponent(name)}`:`/api/scripts/load/${encodeURIComponent(name)}`,{method:'POST'});
     sNewScriptMode=false;
     sCurrentGame=game;updateDirLabel(game);

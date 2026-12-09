@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from shared import state, save_async
+from state import valid_sensitivity, txt_sensitivity, strip_txt_sensitivity
 
 router = APIRouter(tags=["scripts"])
 
@@ -18,7 +19,8 @@ def _num(v) -> str:
 
 def _read_script(name: str, game: Optional[str] = None) -> dict:
     """Read a script file (.json preferred, .txt fallback).
-    Returns {"content": csv_text, "sensitivity": float, "game": str, "author": str}.
+    Returns {"content": csv_text, "sensitivity": float | None, "game": str, "author": str}.
+    sensitivity is the recorded sensitivity the script states (None = not set).
     Raises HTTPException(404) if neither format exists.
     """
     try:
@@ -30,7 +32,7 @@ def _read_script(name: str, game: Optional[str] = None) -> dict:
     if os.path.exists(json_path):
         with open(json_path) as f:
             data = _json.load(f)
-        sensitivity = float(data.get("sensitivity", 1.0))
+        sensitivity = valid_sensitivity(data.get("sensitivity"))
         steps = data.get("steps", [])
         lines = []
         for item in steps:
@@ -47,7 +49,10 @@ def _read_script(name: str, game: Optional[str] = None) -> dict:
         }
     elif os.path.exists(txt_path):
         with open(txt_path) as f:
-            return {"content": f.read(), "sensitivity": 1.0, "game": "", "author": ""}
+            text = f.read()
+        # The sensitivity header is shown in its own field, not in the editor text.
+        return {"content": strip_txt_sensitivity(text).strip("\n"), "sensitivity": txt_sensitivity(text),
+                "game": "", "author": ""}
     else:
         raise HTTPException(404, "Script not found")
 
@@ -113,7 +118,7 @@ class ScriptSave(BaseModel):
     name: str
     content: str
     game: Optional[str] = None
-    sensitivity: float = 1.0
+    sensitivity: Optional[float] = None  # recorded sensitivity; null = not set
 
 
 @router.post("/api/scripts/save")
@@ -125,6 +130,22 @@ async def save_script(s: ScriptSave):
         state.load_script(s.name, s.game)
     await save_async()
     return {"ok": True}
+
+
+class ScriptSensitivity(BaseModel):
+    name: str
+    game: Optional[str] = None
+    sensitivity: Optional[float] = None  # null or <= 0 clears it
+
+
+@router.post("/api/scripts/sensitivity")
+async def set_script_sensitivity(s: ScriptSensitivity):
+    """Set the recorded sensitivity stored in a script file (steps untouched)."""
+    if not state.set_script_sensitivity(s.name, s.game, s.sensitivity):
+        raise HTTPException(404, "Script not found")
+    await save_async()
+    return {"ok": True, "sensitivity": valid_sensitivity(s.sensitivity),
+            "scaling": state.get_sensitivity_info()}
 
 
 @router.delete("/api/scripts/{game}/{name}")
@@ -167,10 +188,10 @@ async def save_pattern(game: str, weapon: str, request: Request):
     if "application/json" in content_type:
         data = _json.loads(body)
         content = data.get("content", "")
-        sensitivity = float(data.get("sensitivity", 1.0))
+        sensitivity = data.get("sensitivity")
     else:
         content = body.decode()
-        sensitivity = 1.0
+        sensitivity = txt_sensitivity(content)
     if not state.save_script(weapon, content, game, sensitivity):
         raise HTTPException(500, "Failed to save pattern")
     full_name = f"{game}/{weapon}"

@@ -17,7 +17,7 @@ class RecoilUpdate(BaseModel):
     randomisation:          Optional[bool]  = None
     return_crosshair:       Optional[bool]  = None
     randomisation_strength: Optional[float] = None
-    recoil_scalar:          Optional[float] = None
+    recoil_scalar:          Optional[float] = None  # legacy: accepted, ignored (always 1.0)
     x_control:              Optional[float] = None
     y_control:              Optional[float] = None
     return_speed:           Optional[float] = None
@@ -34,7 +34,6 @@ async def update_recoil(u: RecoilUpdate):
         if u.randomisation           is not None: state.randomisation          = u.randomisation
         if u.return_crosshair        is not None: state.return_crosshair       = u.return_crosshair
         if u.randomisation_strength  is not None: state.randomisation_strength = u.randomisation_strength
-        if u.recoil_scalar           is not None: state.recoil_scalar          = u.recoil_scalar
         if u.x_control               is not None: state.x_control              = u.x_control
         if u.y_control               is not None: state.y_control              = u.y_control
         if u.return_speed            is not None: state.return_speed           = u.return_speed

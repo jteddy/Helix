@@ -4,11 +4,85 @@ Replaces the tkinter RecoilMenu / FlashlightMenu / SettingsMenu classes.
 Thread-safe: all loops and the HTTP layer share this one object.
 """
 import json
+import math
 import os
 import pathlib
 import random
+import re
 import threading
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
+
+from menu.games import DEFAULT_RECORDED_SENSITIVITY
+
+# "# sensitivity: 0.40" among a .txt script's opening comment lines.
+_TXT_SENS_RE = re.compile(r"^#\s*sensitivity\s*:\s*(\S+)\s*$", re.IGNORECASE)
+
+
+def valid_sensitivity(v) -> Optional[float]:
+    """A usable sensitivity (finite, > 0) as float, else None ("not set")."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) and f > 0 else None
+
+
+def fmt_num(v) -> str:
+    """Whole numbers without a trailing .0 (4.0 -> "4", -0.0 -> "0"); others as-is."""
+    v = float(v)
+    return str(int(v)) if v.is_integer() else repr(v)
+
+
+def format_script_json(payload: dict) -> str:
+    """Script JSON with one step per line and no needless decimals:
+
+        {
+          "version": 2,
+          ...
+          "steps": [
+            [0, 20, 90],
+            [-1.5, 19.7, 90]
+          ]
+        }
+    """
+    head = [f"  {json.dumps(k)}: {json.dumps(v)}," for k, v in payload.items() if k != "steps"]
+    rows = []
+    for step in payload.get("steps", []):
+        try:
+            vals = [float(x) for x in step[:3]]
+        except (TypeError, ValueError, IndexError):
+            continue
+        if len(vals) == 3 and all(math.isfinite(x) for x in vals):
+            rows.append("    [" + ", ".join(fmt_num(x) for x in vals) + "]")
+    body = ",\n".join(rows)
+    return "{\n" + "\n".join(head) + '\n  "steps": [\n' + body + ("\n" if rows else "") + "  ]\n}\n"
+
+
+def txt_sensitivity(text: str) -> Optional[float]:
+    """The "# sensitivity: X" value from a .txt script's opening comments."""
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if not line.startswith("#"):
+            break
+        m = _TXT_SENS_RE.match(line)
+        if m:
+            return valid_sensitivity(m.group(1))
+    return None
+
+
+def strip_txt_sensitivity(text: str) -> str:
+    """Remove "# sensitivity:" lines from a .txt script's opening comments."""
+    out, in_head = [], True
+    for line in text.splitlines():
+        st = line.strip()
+        if in_head and st and not st.startswith("#"):
+            in_head = False
+        if in_head and _TXT_SENS_RE.match(st):
+            continue
+        out.append(line)
+    return "\n".join(out)
 
 
 class AppState:
@@ -24,6 +98,8 @@ class AppState:
         self.randomisation = False
         self.return_crosshair = False
         self.randomisation_strength: float = 0.5
+        # Fixed at 1.0. Scaling now comes from sensitivities (recorded ÷ yours);
+        # the field stays in the API and config for older clients only.
         self.recoil_scalar: float = 1.0
         self.x_control: float = 1.0
         self.y_control: float = 1.0
@@ -32,7 +108,7 @@ class AppState:
             os.path.dirname(os.path.abspath(__file__)), "saved_scripts"
         )
         self.loaded_script: str = "NONE"
-        self.script_sensitivity: float = 1.0
+        self.script_sensitivity: Optional[float] = None  # from the loaded script; None = not set
         self.vectors: List[Tuple[float, float, float]] = []
         self.burst_history: List[float] = []
 
@@ -56,8 +132,14 @@ class AppState:
         self.hb_max_hold_ms: float = 0.0    # stop after this long; 0 = no limit
 
         # ── Settings ──────────────────────────────────────────────────────────
+        # Legacy (game preset scaling, replaced by the sensitivities below).
+        # Still stored and accepted, never used for scaling.
         self.game_scalar: str = "Manual"
         self.game_sensitivity: float = 1.0
+        # Your current in-game sensitivity, per script game folder ("" = root).
+        self.game_sensitivities: Dict[str, float] = {}
+        # Sensitivity assumed for scripts that do not state one, per game folder.
+        self.recorded_defaults: Dict[str, float] = dict(DEFAULT_RECORDED_SENSITIVITY)
         self.theme: str = "Default"
 
         # ── CS2 built-in weapon override ──────────────────────────────────────
@@ -104,8 +186,57 @@ class AppState:
             return self.randomisation_strength
 
     def get_recoil_scalar(self) -> float:
+        # Legacy; always 1.0. Use get_sensitivity_multiplier().
+        return 1.0
+
+    def get_sensitivity_info(self) -> dict:
+        """How the active pattern is scaled for sensitivity.
+
+        game: script folder the values belong to ("" = root, None = nothing loaded)
+        recorded / recorded_source: the pattern's sensitivity and where it came
+            from ("script", "game default", "built-in"), or None if not set
+        current: your in-game sensitivity for that game, or None if not set
+        multiplier: recorded / current, or 1.0 when either is missing
+        """
         with self._lock:
-            return self.recoil_scalar
+            weapon = self.cs2_weapon
+            builtin = False
+            if weapon and weapon != "none":
+                from features.cs2.weapon_data import CS2_WEAPONS
+                builtin = weapon in CS2_WEAPONS
+            if builtin:
+                game = "CS2"
+                recorded = self.recorded_defaults.get(game)
+                source = "built-in" if recorded is not None else None
+            else:
+                loaded = self.loaded_script
+                if not loaded or loaded == "NONE":
+                    game = None
+                else:
+                    game = loaded.rsplit("/", 1)[0] if "/" in loaded else ""
+                recorded, source = self.script_sensitivity, "script"
+                if recorded is None:
+                    recorded = self.recorded_defaults.get(game) if game is not None else None
+                    source = "game default" if recorded is not None else None
+            current = self.game_sensitivities.get(game) if game is not None else None
+            mult = recorded / current if recorded and current else 1.0
+            return {"game": game, "recorded": recorded, "recorded_source": source,
+                    "current": current, "multiplier": mult}
+
+    def get_sensitivity_multiplier(self) -> float:
+        return self.get_sensitivity_info()["multiplier"]
+
+    def set_game_sensitivities(self, field: str, updates: Dict[str, Optional[float]]):
+        """Merge {game: value} into game_sensitivities or recorded_defaults;
+        a missing/invalid value removes the entry."""
+        with self._lock:
+            target = self.game_sensitivities if field == "current" else self.recorded_defaults
+            for game, v in updates.items():
+                f = valid_sensitivity(v)
+                if f is None:
+                    target.pop(game, None)
+                else:
+                    target[game] = f
 
     def get_x_control(self) -> float:
         with self._lock:
@@ -283,12 +414,12 @@ class AppState:
         if os.path.exists(json_path):
             with open(json_path, "r") as f:
                 data = json.load(f)
-            sensitivity = float(data.get("sensitivity", 1.0))
+            sensitivity = valid_sensitivity(data.get("sensitivity"))
             vectors = self._parse_vectors_json(data.get("steps", []))
         elif os.path.exists(txt_path):
             with open(txt_path, "r") as f:
                 text = f.read()
-            sensitivity = 1.0
+            sensitivity = txt_sensitivity(text)
             vectors = self._parse_vectors(text)
         else:
             return False
@@ -300,7 +431,7 @@ class AppState:
         return True
 
     def save_script(self, name: str, content: str, game: Optional[str] = None,
-                    sensitivity: float = 1.0) -> bool:
+                    sensitivity: Optional[float] = None) -> bool:
         try:
             path = self._resolve_path(name, game, ext=".json")
         except ValueError:
@@ -316,15 +447,54 @@ class AppState:
             except Exception:
                 pass
         payload = {
-            "version": 1,
+            "version": 2,
             "game": game or "",
             "author": "",
-            "sensitivity": float(sensitivity),
+            "sensitivity": valid_sensitivity(sensitivity),
             "steps": steps,
         }
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:
-            json.dump(payload, f, indent=2)
+            f.write(format_script_json(payload))
+        return True
+
+    def set_script_sensitivity(self, name: str, game: Optional[str],
+                               sensitivity: Optional[float]) -> bool:
+        """Set (or clear, with None) the recorded sensitivity stored in a script
+        file without touching its steps. .json becomes version 2; .txt gets a
+        "# sensitivity: X" first line."""
+        try:
+            json_path = self._resolve_path(name, game, ext=".json")
+            txt_path = self._resolve_path(name, game, ext=".txt")
+        except ValueError:
+            return False
+        value = valid_sensitivity(sensitivity)
+        if os.path.exists(json_path):
+            with open(json_path) as f:
+                data = json.load(f)
+            data["version"] = 2
+            data["sensitivity"] = value
+            data.setdefault("game", game or "")
+            data.setdefault("author", "")
+            order = ["version", "game", "author", "sensitivity"]
+            payload = {k: data[k] for k in order}
+            payload.update({k: v for k, v in data.items() if k not in order and k != "steps"})
+            payload["steps"] = data.get("steps", [])
+            with open(json_path, "w") as f:
+                f.write(format_script_json(payload))
+        elif os.path.exists(txt_path):
+            with open(txt_path) as f:
+                text = strip_txt_sensitivity(f.read())
+            if value is not None:
+                text = f"# sensitivity: {fmt_num(value)}\n" + text
+            with open(txt_path, "w") as f:
+                f.write(text if text.endswith("\n") else text + "\n")
+        else:
+            return False
+        full = f"{game}/{name}" if game else name
+        with self._lock:
+            if self.loaded_script == full:
+                self.script_sensitivity = value
         return True
 
     def delete_script(self, name: str, game: Optional[str] = None) -> bool:
@@ -412,13 +582,15 @@ class AppState:
                     "randomisation": self.randomisation,
                     "return_crosshair": self.return_crosshair,
                     "randomisation_strength": self.randomisation_strength,
-                    "recoil_scalar": self.recoil_scalar,
+                    "recoil_scalar": 1.0,
                     "x_control": self.x_control,
                     "y_control": self.y_control,
                     "return_speed": self.return_speed,
                     "scripts_dir": self.scripts_dir,
                     "loaded_script": self.loaded_script,
-                    "script_sensitivity": self.script_sensitivity,
+                    # Legacy number for older clients (1.0 when the script has none);
+                    # see get_sensitivity_info() for the real values.
+                    "script_sensitivity": self.script_sensitivity if self.script_sensitivity is not None else 1.0,
                 },
                 "flashlight": {
                     "enabled": self.flashlight_enabled,
@@ -433,6 +605,8 @@ class AppState:
                 "settings": {
                     "game_scalar": self.game_scalar,
                     "game_sensitivity": self.game_sensitivity,
+                    "game_sensitivities": dict(self.game_sensitivities),
+                    "recorded_defaults": dict(self.recorded_defaults),
                     "theme": self.theme,
                     "cs2_weapon": self.cs2_weapon,
                 },
@@ -449,7 +623,7 @@ class AppState:
             self.randomisation          = r.get("randomisation", False)
             self.return_crosshair       = r.get("return_crosshair", False)
             self.randomisation_strength = float(r.get("randomisation_strength", 0.5))
-            self.recoil_scalar          = float(r.get("recoil_scalar", 1.0))
+            self.recoil_scalar          = 1.0  # legacy; old configs' values are dropped
             self.x_control              = float(r.get("x_control", 1.0))
             self.y_control              = float(r.get("y_control", 1.0))
             self.return_speed           = float(r.get("return_speed", 0.5))
@@ -490,5 +664,18 @@ class AppState:
             s = data.get("settings", {})
             self.game_scalar      = s.get("game_scalar", "Manual")
             self.game_sensitivity = float(s.get("game_sensitivity", 1.0))
+            self.game_sensitivities = {}
+            for g, v in (s.get("game_sensitivities") or {}).items():
+                f = valid_sensitivity(v)
+                if f is not None:
+                    self.game_sensitivities[str(g)] = f
+            self.recorded_defaults = dict(DEFAULT_RECORDED_SENSITIVITY)
+            if "recorded_defaults" in s:
+                # The saved table is the whole table (user removals stick).
+                self.recorded_defaults = {}
+                for g, v in (s.get("recorded_defaults") or {}).items():
+                    f = valid_sensitivity(v)
+                    if f is not None:
+                        self.recorded_defaults[str(g)] = f
             self.theme            = s.get("theme", "Default")
             self.cs2_weapon       = s.get("cs2_weapon", "none")

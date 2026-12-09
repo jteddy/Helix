@@ -149,6 +149,7 @@ async def get_state():
     d["makcu_connected"] = makcu_controller.is_connected()
     d["scripts"]         = state.list_scripts()
     d["games"]           = state.list_games()
+    d["sensitivity"]     = state.get_sensitivity_info()
     return d
 
 # ── Routers ────────────────────────────────────────────────────────────────────
@@ -194,6 +195,7 @@ def _ws_payload() -> dict:
         "burst_history":            state.get_burst_history(),
         "cs2_weapon":               s["cs2_weapon"],
         "script_sensitivity":       r.get("script_sensitivity", 1.0),
+        "sensitivity":              state.get_sensitivity_info(),
         "hold_breath_enabled":      hb["enabled"],
         "hold_breath_active":       hb["enabled"] and r["enabled"],
         "hold_breath_ads_mode":     hb["ads_mode"],
