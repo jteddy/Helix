@@ -231,7 +231,7 @@ Shown on the Recoil tab while a script from the `CS2` folder is loaded (or a bui
 
 **Scripts**
 
-The scripts panel lets you manage your recoil scripts directly in the browser without needing a file manager or SSH. You can organise scripts into game folders (e.g. `ABI/`, `PubG/`) with **+ Game**, load a script to make it active, edit the raw vector text in the editor (steps are numbered in the gutter), and save or delete scripts — all stored on the web server. **Recorded at**, under the folder path, is the in-game sensitivity every script in that game folder was recorded at: one value per folder, stored in the server config (built-in values: CS2 1.25, Rob-Run 0.45). Blank means not set, and the folder's scripts then play unscaled. Record all scripts of a game at the same sensitivity.
+The scripts panel lets you manage your recoil scripts directly in the browser without needing a file manager or SSH. You can organise scripts into game folders (e.g. `Rob-Run/`) with **+ Game**, load a script to make it active, edit the raw vector text in the editor (steps are numbered in the gutter), and save or delete scripts — all stored on the web server. **Recorded at**, under the folder path, is the in-game sensitivity every script in that game folder was recorded at: one value per folder, stored in the server config (built-in values: CS2 1.25, Rob-Run 0.45). Blank means not set, and the folder's scripts then play unscaled. Record all scripts of a game at the same sensitivity.
 
 ---
 
@@ -341,11 +341,11 @@ Scripts are files stored in the `saved_scripts/` directory on the web server. Th
 
 ```
 saved_scripts/
-├── ABI/
-│   ├── General.json
-│   └── MP5.json
-├── PubG/
-│   └── M416.txt         ← legacy .txt scripts are still read
+├── Rob-Run/
+│   ├── KL-545 M1.json
+│   └── RC-556 M1.json
+├── <game>/
+│   └── <weapon>.txt     ← legacy .txt scripts are still read
 └── legacy_script.txt    ← flat root scripts still supported
 ```
 
@@ -356,7 +356,7 @@ Scripts saved from the web UI or the API are written as `.json`:
 ```json
 {
   "version": 1,
-  "game": "ABI",
+  "game": "Rob-Run",
   "author": "",
   "sensitivity": 0.4,
   "steps": [
@@ -575,7 +575,7 @@ When a CS2 weapon is selected it overrides the loaded script for the recoil loop
   "recoil":     true,
   "flashlight": false,
   "makcu":      true,
-  "script":     "ABI/ak47",
+  "script":     "Rob-Run/KL-545 M1",
   "hold_breath": false,
   "hold_breath_ads": "hold"
 }
