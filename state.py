@@ -446,10 +446,17 @@ class AppState:
                 steps.append([float(x), float(y), float(d)])
             except Exception:
                 pass
+        author = ""
+        if os.path.exists(path):  # re-saving keeps the file's author
+            try:
+                with open(path) as f:
+                    author = str(json.load(f).get("author") or "")
+            except Exception:
+                pass
         payload = {
             "version": 2,
             "game": game or "",
-            "author": "",
+            "author": author,
             "sensitivity": valid_sensitivity(sensitivity),
             "steps": steps,
         }

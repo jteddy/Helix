@@ -366,7 +366,7 @@ Scripts saved from the web UI or the API are written as `.json`:
 }
 ```
 
-Each step is `[x_offset, y_offset, delay_ms]`, written one per line with whole numbers kept whole. `sensitivity` is informational: saving writes the folder's Recorded at at that moment (or `null`). Scaling uses the folder's value, not this field. `author` is currently always written empty.
+Each step is `[x_offset, y_offset, delay_ms]`, written one per line with whole numbers kept whole. `sensitivity` is informational: saving writes the folder's Recorded at at that moment (or `null`). Scaling uses the folder's value, not this field. `author` is empty for new scripts and kept when a script is re-saved.
 
 Plain `.txt` scripts are still supported for loading — one vector per line, `x_offset, y_offset, delay_ms`; lines starting with `#` are comments and are ignored (a `# sensitivity: <number>` line among the opening comments is read as the file's informational sensitivity):
 
