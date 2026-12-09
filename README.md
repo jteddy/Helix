@@ -231,7 +231,7 @@ Shown on the Recoil tab while a script from the `CS2` folder is loaded (or a bui
 
 **Scripts**
 
-The scripts panel lets you manage your recoil scripts directly in the browser without needing a file manager or SSH. You can organise scripts into game folders (e.g. `ABI/`, `PubG/`) with **+ Game**, load a script to make it active, edit the raw vector text in the editor (steps are numbered in the gutter), and save or delete scripts — all stored on the web server. **Recorded at**, under the folder path, is the in-game sensitivity every script in that game folder was recorded at: one value per folder, stored in the server config (built-in values: CS2 1.25, Rob-Run 0.37). Blank means not set, and the folder's scripts then play unscaled. Record all scripts of a game at the same sensitivity.
+The scripts panel lets you manage your recoil scripts directly in the browser without needing a file manager or SSH. You can organise scripts into game folders (e.g. `ABI/`, `PubG/`) with **+ Game**, load a script to make it active, edit the raw vector text in the editor (steps are numbered in the gutter), and save or delete scripts — all stored on the web server. **Recorded at**, under the folder path, is the in-game sensitivity every script in that game folder was recorded at: one value per folder, stored in the server config (built-in values: CS2 1.25, Rob-Run 0.45). Blank means not set, and the folder's scripts then play unscaled. Record all scripts of a game at the same sensitivity.
 
 ---
 
@@ -382,7 +382,7 @@ If a `.json` and a `.txt` share a name, the `.json` is used. Saving a script alw
 
 ### Rob-Run profiles (from a G HUB Lua script)
 
-`saved_scripts/Rob-Run/` holds 46 profiles converted from a Logitech G HUB Lua recoil script by `tools/ghub_rob_run/convert.py`, which ports the script's recoil model and writes one row per shot, in mouse counts. The script stores recoil as camera angles, so counts depend only on sensitivity; the profiles are computed at the game's default, 0.37, which is the `Rob-Run` folder's built-in Recorded at. Enter your ADS sensitivity as *Your sensitivity* (the script only runs while aiming) and turn on Require Aim; Helix scales by 0.37 ÷ yours. Mouse DPI does not matter: the MAKCU sends counts directly.
+`saved_scripts/Rob-Run/` holds 46 profiles converted from a Logitech G HUB Lua recoil script by `tools/ghub_rob_run/convert.py`, which ports the script's recoil model and writes one row per shot, in mouse counts. The script stores recoil as camera angles, so counts depend only on sensitivity; the profiles are computed at 0.45, the ADS sensitivity configured in the Lua script, which is the `Rob-Run` folder's built-in Recorded at. Keep Recorded at 0.45 (it describes the rows), enter your ADS sensitivity as *Your sensitivity* (the script only runs while aiming) and turn on Require Aim; Helix scales by 0.45 ÷ yours. Mouse DPI does not matter: the MAKCU sends counts directly.
 
 To regenerate (it overwrites the files in that folder):
 

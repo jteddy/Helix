@@ -1,12 +1,13 @@
 """Convert the Rob-Run G HUB Lua recoil script into Helix profiles.
 
 Usage (from the repo root):
-    python tools/ghub_rob_run/convert.py saved_scripts/Rob-Run [--sens 0.37]
+    python tools/ghub_rob_run/convert.py saved_scripts/Rob-Run [--sens 0.45]
 
 Writes one <weapon>.json per preset in presets.py into the given folder,
 overwriting files of the same name. The folder name becomes the "game" field.
 --sens is the in-game sensitivity the counts are computed for. Keep the
-default (0.37, the game's default): each profile records it as its
+default (0.45, the sensitivity configured in the Lua script, so the numbers
+match it): each profile records it as its
 "sensitivity", and Helix scales every row by recorded / your sensitivity
 (entered next to the loaded script), the same 1/sensitivity relation the Lua
 uses. Use your ADS sensitivity: the script only runs while aiming.
@@ -28,7 +29,7 @@ from state import format_script_json  # Helix's script file layout
 
 POINTER_SCALE = 0.0017999999690800905
 EPS = 1.401298464324817e-45
-SENS = 0.37   # Rob-Run default in-game sensitivity (the "Rob-Run" game preset base)
+SENS = 0.45   # the Lua script's own AIM_SENSITIVITY; the Rob-Run folder's Recorded at
 PLACES = 3    # rows keep fractions; Helix carries the remainder between steps
 STEP = 5
 
@@ -167,7 +168,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="G HUB Lua (Rob-Run) -> Helix profiles")
     ap.add_argument("out_dir", help="output folder, e.g. saved_scripts/Rob-Run")
     ap.add_argument("--sens", type=float, default=SENS,
-                    help="in-game sensitivity to compute counts for (default 0.37)")
+                    help="in-game sensitivity to compute counts for (default 0.45)")
     a = ap.parse_args()
     if a.sens <= 0:
         ap.error("--sens must be > 0")
