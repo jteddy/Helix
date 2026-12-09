@@ -138,7 +138,9 @@ class AppState:
         self.game_sensitivity: float = 1.0
         # Your current in-game sensitivity, per script game folder ("" = root).
         self.game_sensitivities: Dict[str, float] = {}
-        # Sensitivity assumed for scripts that do not state one, per game folder.
+        # Recorded sensitivity per game folder: every script in the folder is
+        # taken as recorded at it (also the CS2 built-ins, under "CS2").
+        # Named recorded_defaults for the API; a script's own value is ignored.
         self.recorded_defaults: Dict[str, float] = dict(DEFAULT_RECORDED_SENSITIVITY)
         self.theme: str = "Default"
 
@@ -193,8 +195,10 @@ class AppState:
         """How the active pattern is scaled for sensitivity.
 
         game: script folder the values belong to ("" = root, None = nothing loaded)
-        recorded / recorded_source: the pattern's sensitivity and where it came
-            from ("script", "game default", "built-in"), or None if not set
+        recorded / recorded_source: the folder's recorded sensitivity and where
+            it came from ("game", or "built-in" for the CS2 built-ins), or None
+            if the folder has none. A sensitivity stored in the script file is
+            not used (one recorded sensitivity per game, the user's decision).
         current: your in-game sensitivity for that game, or None if not set
         multiplier: recorded / current, or 1.0 when either is missing
         """
@@ -206,18 +210,14 @@ class AppState:
                 builtin = weapon in CS2_WEAPONS
             if builtin:
                 game = "CS2"
-                recorded = self.recorded_defaults.get(game)
-                source = "built-in" if recorded is not None else None
             else:
                 loaded = self.loaded_script
                 if not loaded or loaded == "NONE":
                     game = None
                 else:
                     game = loaded.rsplit("/", 1)[0] if "/" in loaded else ""
-                recorded, source = self.script_sensitivity, "script"
-                if recorded is None:
-                    recorded = self.recorded_defaults.get(game) if game is not None else None
-                    source = "game default" if recorded is not None else None
+            recorded = self.recorded_defaults.get(game) if game is not None else None
+            source = None if recorded is None else ("built-in" if builtin else "game")
             current = self.game_sensitivities.get(game) if game is not None else None
             mult = recorded / current if recorded and current else 1.0
             return {"game": game, "recorded": recorded, "recorded_source": source,
